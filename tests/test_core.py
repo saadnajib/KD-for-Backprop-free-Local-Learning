@@ -5,11 +5,15 @@ import torch
 
 from kdlocal.losses import LocalKDLoss, hint_loss, similarity_preserving, soft_kd
 from kdlocal.models import build_student, build_teacher
-from kdlocal.train import train
+from kdlocal.train import local_step, train
 from kdlocal.utils import load_config
 
 CFG = os.path.join(os.path.dirname(__file__), "..", "configs", "smoke.yaml")
 SMALL = {"widths": [8, 16, 16, 32]}
+
+
+def _grads(block):
+    return [p.grad.clone() if p.grad is not None else torch.zeros_like(p) for p in block.parameters()]
 
 
 def test_gradient_isolation():
@@ -20,6 +24,33 @@ def test_gradient_isolation():
     for k, b in enumerate(s.blocks):
         has_grad = any(p.grad is not None and p.grad.abs().sum() > 0 for p in b.body.parameters())
         assert has_grad == (k == 2), f"block {k}"
+
+
+def test_training_step_is_isolated():
+    """The real training path: each block's grads equal those from its own loss alone."""
+    torch.manual_seed(0)
+    s = build_student("vgg", 10, 16, **SMALL).eval()   # eval: BN deterministic across passes
+    loss = LocalKDLoss({}).resolve(4)
+    x, y = torch.randn(4, 3, 32, 32), torch.randint(0, 10, (4,))
+    local_step(s, loss, x, y)
+    full = [_grads(b) for b in s.blocks]
+    for k in range(4):
+        s.zero_grad(set_to_none=True)
+        h = x
+        with torch.no_grad():
+            for b in s.blocks[:k]:
+                h = b(h)
+        out = s.blocks[k](h)
+        loss(k, s.blocks[k], out, s.blocks[k].aux_head(out), y)[0].backward()
+        for g_full, g_alone in zip(full[k], _grads(s.blocks[k])):
+            assert torch.allclose(g_full, g_alone, atol=1e-6)
+
+
+def test_sequential_freezes_earlier_blocks(tmp_path):
+    cfg = load_config(CFG, ["mode=local", "schedule=sequential", f"out_dir={tmp_path}"])
+    train(cfg)
+    log = [__import__("json").loads(l) for l in open(tmp_path / "smoke" / "metrics.jsonl")]
+    assert [r["active_block"] for r in log] == [0, 1, 2, 3]
 
 
 @pytest.mark.parametrize("arch", ["vgg", "resnet"])

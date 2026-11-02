@@ -70,6 +70,37 @@ def teacher_input(x, cfg):
     return F.interpolate(x, size=s, mode="bilinear", align_corners=False) if s and s != x.shape[-1] else x
 
 
+def local_step(student, kd_loss, x, y, t_logits=None, t_feats=None, active=None):
+    """One gradient-isolated update pass over the blocks (no optimizer step).
+
+    Each block's input is detached and its loss is backpropagated immediately,
+    so only one block's graph is alive at a time. With `active` set
+    (sequential schedule) blocks < active run frozen and blocks > active are skipped.
+    """
+    parts, h = {}, x
+    for k, block in enumerate(student.blocks):
+        if active is not None and k > active:
+            break
+        if active is not None and k < active:
+            with torch.no_grad():
+                h = block(h)
+            continue
+        h = block(h.detach())
+        loss, p = kd_loss(k, block, h, block.aux_head(h), y, t_logits, t_feats)
+        loss.backward()
+        for name, v in p.items():
+            parts[f"b{k}_{name}"] = v
+    return parts
+
+
+def set_block_modes(student, active):
+    """Sequential schedule: frozen blocks in eval mode so BN stats stay fixed."""
+    student.train()
+    if active is not None:
+        for b in student.blocks[:active]:
+            b.eval()
+
+
 def train(cfg):
     set_seed(cfg.get("seed", 0))
     device = torch.device(cfg.get("device") or ("cuda" if torch.cuda.is_available() else "cpu"))
@@ -87,21 +118,25 @@ def train(cfg):
         teacher = build_teacher(t["name"], n_cls, t.get("checkpoint"), t.get("feature_layers")).to(device)
         attach_projectors(student, teacher, kd_loss, t.get("image_size") or 32, device)
 
-    epochs = cfg["epochs"]
-    schedule = cfg.get("schedule", "simultaneous")
-    if mode == "local" or mode == "local_kd":
-        if schedule == "sequential":
-            epochs = cfg["epochs_per_block"] * n_blocks
-    opt, sched = make_optimizer(student.parameters(), cfg["optim"], epochs * len(train_loader))
+    sequential = mode != "e2e" and cfg.get("schedule", "simultaneous") == "sequential"
+    epb = cfg.get("epochs_per_block", 1)
+    epochs = epb * n_blocks if sequential else cfg["epochs"]
+    steps = len(train_loader)
+    if not sequential:
+        opt, sched = make_optimizer(student.parameters(), cfg["optim"], epochs * steps)
 
     run_dir = os.path.join(cfg.get("out_dir", "runs"), cfg.get("name", f"{mode}_{int(time.time())}"))
     logger = JsonlLogger(run_dir, cfg)
-    print(f"device={device} mode={mode} schedule={schedule} blocks={n_blocks} "
+    print(f"device={device} mode={mode} sequential={sequential} blocks={n_blocks} "
           f"params={sum(p.numel() for p in student.parameters())/1e6:.2f}M")
 
     for epoch in range(epochs):
+        active = epoch // epb if sequential else None
+        if sequential and epoch % epb == 0:
+            # fresh optimizer + full cosine cycle per block (otherwise later blocks train at LR~0)
+            opt, sched = make_optimizer(student.blocks[active].parameters(), cfg["optim"], epb * steps)
+        set_block_modes(student, active)
         step_times, sums, n = [], {}, 0
-        active = epoch // cfg["epochs_per_block"] if schedule == "sequential" and mode != "e2e" else None
         if device.type == "cuda":
             torch.cuda.reset_peak_memory_stats(device)
         for x, y in train_loader:
@@ -118,32 +153,21 @@ def train(cfg):
                         a = kd_loss.alpha
                         loss = (1 - a) * loss + a * soft_kd(logits, t_logits, kd_loss.T)
                     loss.backward()
-                    parts = {"loss": loss.item()}
+                    parts = {"loss": loss.detach()}
                 else:
-                    parts, h = {}, x
-                    for k, block in enumerate(student.blocks):
-                        if active is not None and k > active:
-                            break
-                        if active is not None and k < active:   # frozen earlier block
-                            with torch.no_grad():
-                                h = block(h)
-                            continue
-                        h = block(h.detach())
-                        loss, p = kd_loss(k, block, h, block.aux_head(h), y, t_logits, t_feats)
-                        loss.backward()          # frees this block's graph immediately
-                        for name, v in p.items():
-                            parts[f"b{k}_{name}"] = v
+                    parts = local_step(student, kd_loss, x, y, t_logits, t_feats, active)
                 opt.step()
                 sched.step()
             for k_, v in parts.items():
                 sums[k_] = sums.get(k_, 0.0) + v
             n += 1
+        peak = peak_memory_mb(device)   # train-step peak (includes teacher forward), before eval
         accs = evaluate(student, test_loader, device)
-        logger.log(epoch=epoch, **{k: v / n for k, v in sums.items()},
+        logger.log(epoch=epoch, **({"active_block": active} if sequential else {}),
+                   **{k: float(v) / n for k, v in sums.items()},
                    **{f"acc_b{i}": a for i, a in enumerate(accs)},
                    acc=accs[-1], step_ms=1000 * sum(step_times) / len(step_times),
-                   peak_mem_mb=peak_memory_mb(device),
-                   lr=sched.get_last_lr()[0])
+                   peak_mem_mb=peak, lr=sched.get_last_lr()[0])
     torch.save({"model": student.state_dict(), "cfg": cfg}, os.path.join(run_dir, "student.pt"))
     return accs
 

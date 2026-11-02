@@ -83,4 +83,5 @@ class LocalKDLoss:
                 parts["hint"] = self.beta * hint_loss(block.hint_proj(h), tf, self.normalize)
             if self.gamma > 0:
                 parts["sp"] = self.gamma * similarity_preserving(h, tf)
-        return sum(parts.values()), {n: v.item() for n, v in parts.items()}
+        # detached tensors, not .item(): avoids a GPU sync per block inside the timed step
+        return sum(parts.values()), {n: v.detach() for n, v in parts.items()}
