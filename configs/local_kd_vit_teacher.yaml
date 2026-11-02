@@ -12,5 +12,5 @@ kd:
   temperature: 4.0
   logit_blocks: all
   beta: 0.0                # hints across arch families are often harmful; start relational
-  gamma: 1.0
+  gamma: 3000.0           # SP loss is ~1e-4 in magnitude; Tung & Mori use gamma=3000
   hint_map: {0: 0, 1: 1, 2: 2, 3: 3}

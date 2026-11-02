@@ -11,5 +11,5 @@ kd:
   temperature: 4.0
   logit_blocks: all
   beta: 1.0                # hint regression weight
-  gamma: 0.0               # similarity-preserving (relational) weight
+  gamma: 0.0               # similarity-preserving weight; needs ~3000 to matter (Tung & Mori 2019)
   hint_map: {0: 0, 1: 1, 2: 2, 3: 3}
