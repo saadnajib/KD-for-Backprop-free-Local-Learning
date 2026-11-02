@@ -1,0 +1,15 @@
+# RQ1/RQ2: logits + FitNets hints. student block k <- teacher feature j
+base: base.yaml
+name: localkd_hints_vgg_cifar10
+mode: local_kd
+teacher:
+  name: resnet50
+  checkpoint: checkpoints/teacher_resnet50_cifar10.pt
+  # feature_layers: [layer1, layer2, layer3, layer4]   # default for resnets
+kd:
+  alpha: 0.9
+  temperature: 4.0
+  logit_blocks: all
+  beta: 1.0                # hint regression weight
+  gamma: 0.0               # similarity-preserving (relational) weight
+  hint_map: {0: 0, 1: 1, 2: 2, 3: 3}

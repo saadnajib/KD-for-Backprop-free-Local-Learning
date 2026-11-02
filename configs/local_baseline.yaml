@@ -1,0 +1,4 @@
+# Student baseline: gradient-isolated blocks, each with its own aux classifier + CE.
+base: base.yaml
+name: local_vgg_cifar10
+mode: local

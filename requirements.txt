@@ -1,0 +1,6 @@
+torch>=2.2
+torchvision>=0.17
+pyyaml>=6.0
+numpy
+timm>=0.9        # ViT / heterogeneous teachers (RQ3)
+pytest>=8.0

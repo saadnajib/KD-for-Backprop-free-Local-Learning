@@ -1,0 +1,16 @@
+# RQ3: heterogeneous setting, CNN student <- ViT teacher.
+# Teacher sees 224x224 upsampled inputs; student stays at 32x32.
+base: base.yaml
+name: localkd_vit_vgg_cifar10
+mode: local_kd
+teacher:
+  name: vit_small_patch16_224
+  checkpoint: checkpoints/teacher_vit_small_patch16_224_cifar10.pt
+  image_size: 224
+kd:
+  alpha: 0.9
+  temperature: 4.0
+  logit_blocks: all
+  beta: 0.0                # hints across arch families are often harmful; start relational
+  gamma: 1.0
+  hint_map: {0: 0, 1: 1, 2: 2, 3: 3}

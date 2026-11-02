@@ -1,0 +1,11 @@
+# Tiny CPU run on FakeData to check the pipeline end-to-end (no downloads).
+base: base.yaml
+name: smoke
+mode: local_kd
+epochs: 1
+epochs_per_block: 1
+device: cpu
+data: {name: fake, batch_size: 32, num_workers: 0}
+student: {arch: vgg, aux_hidden: 32, kwargs: {widths: [16, 32, 32, 64]}}
+teacher: {name: resnet18}
+kd: {alpha: 0.5, logit_blocks: all, beta: 1.0, gamma: 1.0, hint_map: {0: 0, 1: 1, 2: 2, 3: 3}}

@@ -1,0 +1,4 @@
+# Upper bound: same student, trained end-to-end with backprop.
+base: base.yaml
+name: e2e_vgg_cifar10
+mode: e2e

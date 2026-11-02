@@ -1,0 +1,18 @@
+# Shared defaults. Other configs inherit via `base: base.yaml`.
+seed: 0
+out_dir: runs
+epochs: 100
+epochs_per_block: 25        # only used by schedule=sequential
+schedule: simultaneous      # simultaneous (DGL) | sequential (layer-wise greedy)
+data:
+  name: cifar10
+  root: ./data
+  batch_size: 128
+  num_workers: 4
+student:
+  arch: vgg                 # vgg | resnet
+  aux_hidden: 256
+optim:
+  lr: 0.05
+  momentum: 0.9
+  weight_decay: 5.0e-4

@@ -1,0 +1,21 @@
+[project]
+name = "kdlocal"
+version = "0.1.0"
+description = "Knowledge distillation for backprop-free (greedy, block-local) learning"
+requires-python = ">=3.10"
+dependencies = ["torch>=2.2", "torchvision>=0.17", "pyyaml>=6.0", "numpy"]
+
+[project.optional-dependencies]
+vit = ["timm>=0.9"]
+dev = ["pytest>=8.0"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
