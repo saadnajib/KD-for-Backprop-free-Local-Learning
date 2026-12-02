@@ -1,15 +1,11 @@
-# RQ1/RQ2: logits + FitNets hints. student block k <- teacher feature j
+# L2 - L1 plus a FitNets hint per block: MSE between the block's regressed feature map and the teacher's
+# feature map of the matching stage (Romero et al. 2015). `scale: var` divides each block's MSE by the
+# teacher map's variance, so one weight fits every layer; the weight is a starting point (sweep 1, 10, 100).
+# Literal CRD-benchmark setting (tuned for CIFAR-trained teachers): kd.hint.scale=raw kd.hint.weight=100
 base: base.yaml
-name: localkd_hints_vgg_cifar10
 mode: local_kd
-teacher:
-  name: resnet50
-  checkpoint: checkpoints/teacher_resnet50_cifar10.pt
-  # feature_layers: [layer1, layer2, layer3, layer4]   # default for resnets
+teacher: {checkpoint: checkpoints/teacher_resnet50_cifar10.pt}
 kd:
-  alpha: 0.9
-  temperature: 4.0
-  logit_blocks: all
-  beta: 1.0                # hint regression weight
-  gamma: 0.0               # similarity-preserving weight; needs ~3000 to matter (Tung & Mori 2019)
-  hint_map: {0: 0, 1: 1, 2: 2, 3: 3}
+  logit: {weight: 0.9, temperature: 4.0, blocks: all}
+  hint: {weight: 10.0, scale: var}
+  feature_map: {0: 0, 1: 1, 2: 2, 3: 3}

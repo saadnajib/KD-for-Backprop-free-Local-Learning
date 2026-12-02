@@ -1,0 +1,8 @@
+# B2 - student trained end-to-end with backprop, supervised by the teacher's logits.
+# Hinton et al. 2015; CRD-benchmark weights (0.1 * CE + 0.9 * KD, T = 4).
+# Matched control for local_kd_logits: add `e2e.heads=all kd.logit.blocks=all` to put the same loss on every head.
+base: base.yaml
+mode: e2e_kd
+teacher: {checkpoint: checkpoints/teacher_resnet50_cifar10.pt}
+kd:
+  logit: {weight: 0.9, temperature: 4.0, blocks: last}

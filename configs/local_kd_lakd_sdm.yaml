@@ -1,0 +1,14 @@
+# R1 - the rival's core mechanism as far as its paper specifies it: LAKD's Separation-Decoupling
+# Mechanism (Zhang et al. 2024, arXiv 2408.11478). Gradient-isolated segments, each trained ONLY by the
+# squared-L2 distance to the teacher's feature map (their Eq. 5); labels reach the last segment only;
+# no auxiliary classifiers drive the earlier segments (their heads here are detached probes).
+# NOT included, because the paper gives neither code nor the needed details: the CAT-KD attention term
+# on the output, the NDAM re-weighting, and the loss weights of their Eq. 6. This is "LAKD-style", not LAKD.
+base: base.yaml
+mode: local_kd
+teacher: {checkpoint: checkpoints/teacher_resnet50_cifar10.pt}
+local:
+  heads: last
+kd:
+  hint: {weight: 10.0, scale: var}    # their Eq. 5 is the raw squared-L2 distance; its weight is not reported
+  feature_map: {0: 0, 1: 1, 2: 2, 3: 3}

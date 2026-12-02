@@ -1,4 +1,3 @@
-# Upper bound: same student, trained end-to-end with backprop.
+# B1 - student trained end-to-end with backprop, labels only. Upper bound without a teacher.
 base: base.yaml
-name: e2e_vgg_cifar10
 mode: e2e

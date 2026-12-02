@@ -1,11 +1,8 @@
-# RQ1/RQ2: soft-label KD from the teacher's logits injected at every block.
+# L1 - local learning supervised by the teacher: every block's auxiliary head is distilled from the
+# teacher's final logits (KL, Hinton et al. 2015). Structurally this is OFA-KD's "exit branch" idea
+# with a stop-gradient between blocks. kd.logit.weight=1.0 makes KD replace the local label loss.
 base: base.yaml
-name: localkd_logits_vgg_cifar10
 mode: local_kd
-teacher:
-  name: resnet50
-  checkpoint: checkpoints/teacher_resnet50_cifar10.pt
+teacher: {checkpoint: checkpoints/teacher_resnet50_cifar10.pt}
 kd:
-  alpha: 0.9
-  temperature: 4.0
-  logit_blocks: all        # all | last | [0, 2, ...]
+  logit: {weight: 0.9, temperature: 4.0, blocks: all}

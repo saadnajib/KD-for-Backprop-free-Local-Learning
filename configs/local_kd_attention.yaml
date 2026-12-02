@@ -1,0 +1,10 @@
+# L3 - L1 plus attention transfer per block (Zagoruyko & Komodakis 2017): match channel-pooled, normalised
+# spatial attention maps. Needs no projector, so teacher and student channels may differ. Weight 1000 is
+# the CRD-benchmark value. Note: across CNN families AT can fall below the undistilled student there.
+base: base.yaml
+mode: local_kd
+teacher: {checkpoint: checkpoints/teacher_resnet50_cifar10.pt}
+kd:
+  logit: {weight: 0.9, temperature: 4.0, blocks: all}
+  attention: {weight: 1000.0, p: 2}
+  feature_map: {0: 0, 1: 1, 2: 2, 3: 3}

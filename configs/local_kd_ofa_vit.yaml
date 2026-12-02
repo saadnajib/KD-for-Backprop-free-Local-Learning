@@ -1,0 +1,9 @@
+# H1 - heterogeneous pair: ViT teacher -> CNN student, distilled in logit space at every block with the
+# OFA loss (Hao et al., NeurIPS 2023), official-code form, gamma = 1.0 and T = 1 as in its CIFAR-100 command.
+# OFA reports optima of gamma = 1.1-1.5 on ImageNet: sweep kd.logit.ofa_gamma.
+# Teacher: python scripts/train_teacher.py --arch vit_b_16 --source torchvision --dataset cifar10 --epochs 10 --lr 0.01 --amp
+base: base.yaml
+mode: local_kd
+teacher: {checkpoint: checkpoints/teacher_vit_b_16_cifar10.pt}
+kd:
+  logit: {weight: 0.5, loss: ofa, temperature: 1.0, ofa_gamma: 1.0, ofa_variant: code, blocks: all}

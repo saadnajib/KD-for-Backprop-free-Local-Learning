@@ -1,18 +1,24 @@
 """Block-wise student network trained with local (gradient-isolated) losses.
 
 Each block owns:
-  * `body`     - the actual layers that are part of the final network
-  * `aux_head` - a small auxiliary classifier producing local logits
-                 (Nøkland & Eidnes 2019; Belilovsky et al. 2020)
-  * `hint_proj`- optional 1x1-conv projector that maps the block output to a
-                 teacher feature map (FitNets-style hints). Created lazily by
-                 `attach_hint_projector` once teacher shapes are known.
+  * `body`      - the layers that make up the final (inference) network
+  * `aux_head`  - a small auxiliary classifier producing local logits
+                  (Nøkland & Eidnes 2019; Belilovsky et al. 2020). It is also the
+                  exit branch used for logit-space distillation (OFA-KD, Hao et al. 2023).
+  * `hint_proj` - optional 1x1-conv + BN regressor mapping the block output to the
+                  teacher's channel count (FitNets, Romero et al. 2015). Attached by
+                  `attach_hint_projector` once teacher shapes are known; it keeps the
+                  student's spatial size (the hint loss aligns resolutions).
+  * `sim_head`  - optional 3x3 conv for the "sim" loss (Nøkland & Eidnes 2019),
+                  attached by `attach_sim_head`.
 
-Gradient isolation: `LocalStudent.forward_local` detaches the input of each
-block, so the loss of block k only updates block k's parameters. There is no
-end-to-end backprop through the network.
+`LocalStudent.forward_features(x, detach=True)` (alias `forward_local`) detaches the
+input of every block, so the loss of block k only updates block k (and its heads):
+no end-to-end backprop. With `detach=False` the same call serves end-to-end training.
+`count_params` separates the inference network (bodies + last aux head) from all
+parameters used during training.
 """
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 import torch
 import torch.nn as nn
@@ -25,7 +31,7 @@ def conv_bn_relu(cin, cout, stride=1):
 
 
 class AuxHead(nn.Module):
-    """Auxiliary classifier: conv -> adaptive pool -> MLP (DGL-style)."""
+    """Auxiliary classifier: conv -> adaptive pool -> MLP (DGL-style, Belilovsky et al. 2020)."""
 
     def __init__(self, cin, num_classes, hidden=256, pool=2):
         super().__init__()
@@ -40,18 +46,18 @@ class AuxHead(nn.Module):
 
 
 class HintProjector(nn.Module):
-    """Maps student features (B,Cs,Hs,Ws) to teacher feature shape (B,Ct,Ht,Wt)."""
+    """FitNets regressor (Romero et al. 2015): 1x1 conv + BN, (B,Cs,Hs,Ws) -> (B,Ct,Hs,Ws).
 
-    def __init__(self, cin, cout, out_hw):
+    Deviation from FitNets: a 1x1 conv instead of a larger conv regressor, plus BN;
+    spatial alignment to the teacher map is left to the loss.
+    """
+
+    def __init__(self, cin, cout):
         super().__init__()
         self.proj = nn.Sequential(nn.Conv2d(cin, cout, 1, bias=False), nn.BatchNorm2d(cout))
-        self.out_hw = out_hw
 
     def forward(self, x):
-        x = self.proj(x)
-        if x.shape[-2:] != tuple(self.out_hw):
-            x = F.adaptive_avg_pool2d(x, self.out_hw)
-        return x
+        return self.proj(x)
 
 
 class LocalBlock(nn.Module):
@@ -62,9 +68,15 @@ class LocalBlock(nn.Module):
         self.out_channels = out_channels
         self.aux_head = AuxHead(out_channels, num_classes, aux_hidden)
         self.hint_proj: Optional[HintProjector] = None
+        self.sim_head: Optional[nn.Conv2d] = None
 
-    def attach_hint_projector(self, teacher_channels: int, teacher_hw):
-        self.hint_proj = HintProjector(self.out_channels, teacher_channels, teacher_hw)
+    def attach_hint_projector(self, teacher_channels: int):
+        self.hint_proj = HintProjector(self.out_channels, teacher_channels)
+
+    def attach_sim_head(self):
+        """Sim-loss sub-network of Nøkland & Eidnes 2019: one 3x3 conv, shape-preserving."""
+        c = self.out_channels
+        self.sim_head = nn.Conv2d(c, c, 3, 1, 1, bias=False)
 
     def forward(self, x):
         return self.body(x)
@@ -81,17 +93,17 @@ class LocalStudent(nn.Module):
             x = b(x)
         return self.blocks[-1].aux_head(x)
 
-    def forward_local(self, x):
-        """Gradient-isolated forward. Returns per-block features.
-
-        The input to block k is detached, so backprop from block k's local
-        loss stops at block k.
-        """
+    def forward_features(self, x, detach: bool = False) -> List[torch.Tensor]:
+        """Per-block outputs. `detach=True` detaches each block's input (gradient isolation)."""
         feats = []
         for b in self.blocks:
-            x = b(x.detach())
+            x = b(x.detach() if detach else x)
             feats.append(x)
         return feats
+
+    def forward_local(self, x) -> List[torch.Tensor]:
+        """Gradient-isolated forward: alias for `forward_features(x, detach=True)`."""
+        return self.forward_features(x, detach=True)
 
     def forward_all_heads(self, x):
         """Logits of every aux head (for per-depth accuracy curves)."""
@@ -102,13 +114,21 @@ class LocalStudent(nn.Module):
         return out
 
 
+def count_params(student: LocalStudent) -> Dict[str, int]:
+    """inference = all block bodies + the last aux head; training = every registered parameter."""
+    inference = sum(p.numel() for b in student.blocks for p in b.body.parameters())
+    inference += sum(p.numel() for p in student.blocks[-1].aux_head.parameters())
+    training = sum(p.numel() for p in student.parameters())
+    return {"inference": inference, "training": training}
+
+
 # --------------------------------------------------------------------------- #
 # Architectures
 # --------------------------------------------------------------------------- #
 def vgg_blocks(widths=(128, 256, 256, 512), pool_after=(False, True, True, True)):
     """VGG-like stack: one 3x3 conv (+ optional maxpool) per local block.
 
-    Default gives a 4-block net with 32->32->16->8->4 spatial resolution.
+    Default gives a 4-block net with block outputs at 32, 16, 8, 4 spatial resolution.
     """
     bodies, cin = [], 3
     for w, p in zip(widths, pool_after):
@@ -136,7 +156,7 @@ class BasicResBlock(nn.Module):
 
 
 def resnet_blocks(widths=(64, 128, 256, 512), strides=(1, 2, 2, 2), stem=True):
-    """ResNet-18-ish split into 4 local blocks (one stage each)."""
+    """ResNet-18-ish (He et al. 2016, CIFAR stem) split into 4 local blocks (one stage each)."""
     bodies, cin = [], 64
     for i, (w, s) in enumerate(zip(widths, strides)):
         layers = []
@@ -152,5 +172,7 @@ ARCHS = {"vgg": vgg_blocks, "resnet": resnet_blocks}
 
 
 def build_student(arch: str, num_classes: int, aux_hidden: int = 256, **kwargs) -> LocalStudent:
+    if arch not in ARCHS:
+        raise KeyError(f"unknown student arch {arch!r}; available: {sorted(ARCHS)}")
     bodies = ARCHS[arch](**kwargs)
     return LocalStudent([LocalBlock(b, c, num_classes, aux_hidden) for b, c in bodies])

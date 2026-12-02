@@ -1,4 +1,4 @@
-# Student baseline: gradient-isolated blocks, each with its own aux classifier + CE.
+# B4 - local learning without a teacher: gradient-isolated blocks, each trained by the cross-entropy of its
+# own auxiliary classifier (the "pred" loss of Nøkland & Eidnes 2019; all blocks updated every batch as in DGL).
 base: base.yaml
-name: local_vgg_cifar10
 mode: local

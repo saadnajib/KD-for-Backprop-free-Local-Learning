@@ -1,18 +1,38 @@
-# Shared defaults. Other configs inherit via `base: base.yaml`.
+# Shared defaults. Every other config starts with `base: base.yaml` and overrides a few keys.
+# Any key can also be overridden on the command line:  python -m kdlocal.train --config X.yaml seed=1 kd.logit.weight=0.5
 seed: 0
-out_dir: runs
+out_dir: runs                # results go to runs/<dataset>_<student>/<name>/seed<k>/   (name = config file stem)
+overwrite: false             # refuse to write into a directory that already holds a finished run
 epochs: 100
-epochs_per_block: 25        # only used by schedule=sequential
-schedule: simultaneous      # simultaneous (DGL) | sequential (layer-wise greedy)
+epochs_per_block: 25         # schedule=sequential only (total epochs = epochs_per_block * number of blocks)
+schedule: simultaneous       # simultaneous: every block updated on every batch (as in DGL) | sequential: block by block
 data:
-  name: cifar10
+  name: cifar10              # cifar10 | cifar100 | fake
   root: ./data
   batch_size: 128
   num_workers: 4
+  train_subset: null         # int: train on a fixed random subset (debugging / pipeline checks)
+  test_subset: null
 student:
-  arch: vgg                 # vgg | resnet
+  arch: vgg                  # vgg | resnet (4 local blocks each)
   aux_hidden: 256
 optim:
+  name: sgd                  # sgd (Nesterov) | adam ; cosine schedule in both cases
   lr: 0.05
   momentum: 0.9
   weight_decay: 5.0e-4
+e2e:
+  heads: last                # aux heads whose label/logit loss back-propagates into the backbone: last | all | [block ids]
+  probes: true               # the other heads are trained on detached features (monitoring only)
+local:
+  heads: all                 # blocks trained with a label/logit loss; the remaining blocks get teacher feature terms only
+  probes: true
+  sim_weight: 0.0            # Nøkland & Eidnes "sim" loss weight (their predsim setting: 0.99)
+teacher:
+  amp: true                  # mixed precision for the frozen teacher's forward pass (CUDA only)
+kd:                          # all weights 0 = no distillation. Used only by the *_kd modes.
+  logit:     {weight: 0.0, loss: kl, temperature: 4.0, blocks: all, ofa_gamma: 1.0, ofa_variant: code}
+  hint:      {weight: 0.0, scale: raw}     # scale: raw (FitNets MSE) | var (MSE / teacher variance)
+  attention: {weight: 0.0, p: 2}
+  sp:        {weight: 0.0}
+  feature_map: {}            # student block index -> teacher feature index

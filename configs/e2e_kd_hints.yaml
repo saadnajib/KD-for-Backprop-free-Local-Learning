@@ -1,0 +1,12 @@
+# B3 - end-to-end student with logit KD plus a FitNets hint (MSE through a 1x1 regressor) at every block.
+# Romero et al. 2015. `scale: var` divides each block's MSE by the teacher map's variance, so one weight fits
+# every layer (raw MSE spans ~40x across the stages of an ImageNet-pretrained teacher). Sweep the weight (1, 10, 100).
+# The CRD benchmark's "FitNet" is CE + 100 * raw MSE at ONE middle layer and no KD term:
+#   kd.logit.weight=0 kd.hint.scale=raw kd.hint.weight=100 kd.feature_map={1: 1}
+base: base.yaml
+mode: e2e_kd
+teacher: {checkpoint: checkpoints/teacher_resnet50_cifar10.pt}
+kd:
+  logit: {weight: 0.9, temperature: 4.0, blocks: last}
+  hint: {weight: 10.0, scale: var}
+  feature_map: {0: 0, 1: 1, 2: 2, 3: 3}

@@ -1,0 +1,10 @@
+# B5 - local learning without a teacher, Nøkland & Eidnes 2019 "predsim": (1 - 0.99) * pred + 0.99 * sim.
+# The stronger teacher-free local baseline (in their Table 4, pred alone is ~2.4 points behind backprop).
+# Adam at lr 5e-4 as in the paper: the 0.01 weight on the classifier loss needs a scale-invariant optimizer
+# (with SGD the heads barely learn). Remaining differences from their setup: cosine instead of step decay,
+# ReLU instead of leaky ReLU, 4 blocks instead of one per layer, no dropout.
+base: base.yaml
+mode: local
+optim: {name: adam, lr: 5.0e-4, weight_decay: 0.0}
+local:
+  sim_weight: 0.99
