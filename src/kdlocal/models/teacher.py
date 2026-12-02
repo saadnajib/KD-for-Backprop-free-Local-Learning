@@ -189,12 +189,12 @@ def build_teacher(cfg: dict, num_classes: int, data: str) -> Teacher:
                 raise ValueError(f"teacher.{key}={cfg[key]!r} contradicts the checkpoint ({meta[key]!r})")
         if meta["data"] != data:
             warnings.warn(f"teacher was trained on {meta['data']}, now used on {data}")
-        model, adapter, _ = build_teacher_model(meta["name"], meta["num_classes"], meta["source"],
-                                                    weights=None, image_size=meta["image_size"],
-                                                    data=meta["data"])
+        model, _, _ = build_teacher_model(meta["name"], meta["num_classes"], meta["source"],
+                                          weights=None, image_size=meta["image_size"], data=meta["data"])
         model.load_state_dict(state["model"], strict=True)
-        if meta["data"] != data:  # the adapter must un-normalise with the statistics of the data it receives
-            adapter = InputAdapter(STATS[data], meta["teacher_stats"], meta["image_size"])
+        # un-normalise with the statistics of the data the teacher receives now, re-normalise with the
+        # statistics it was trained with (both taken from the checkpoint, not re-derived)
+        adapter = InputAdapter(STATS[data], meta["teacher_stats"], meta["image_size"])
     elif cfg.get("allow_random"):
         warnings.warn("untrained teacher (teacher.allow_random=true): for tests / smoke runs only")
         model, adapter, meta = build_teacher_model(cfg["name"], num_classes, cfg.get("source", "torchvision"),
