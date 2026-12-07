@@ -36,7 +36,11 @@ fi
 [[ -f "$CONTAINER" ]] || { echo "error: container image $CONTAINER not found (set KD_CONTAINER, or KD_CONTAINER=none)" >&2; exit 2; }
 MOUNTS="/netscratch:/netscratch,/home/$USER:/home/$USER,/dev/shm:/dev/shm"
 [[ -d /fscratch ]] && MOUNTS="/fscratch:/fscratch,$MOUNTS"
-exec srun -K --gpus="${SLURM_GPUS_ON_NODE:-1}" \
+# sbatch copies the submitting shell's environment into the job. If it was submitted from inside another
+# allocation (e.g. an interactive `srun --pty bash`), that allocation's CPU binding leaks in and srun fails with
+# "CPU binding outside of job step allocation". Drop it and let this step use the job's own CPUs.
+unset SLURM_CPU_BIND SLURM_CPU_BIND_LIST SLURM_CPU_BIND_TYPE SLURM_CPU_BIND_VERBOSE SLURM_CPUS_PER_TASK_STEP 2>/dev/null || true
+exec srun -K --cpu-bind=none --gpus="${SLURM_GPUS_ON_NODE:-1}" \
     --container-image="$CONTAINER" \
     --container-mounts="$MOUNTS" \
     --container-workdir="$REPO" \

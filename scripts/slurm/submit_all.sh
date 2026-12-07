@@ -11,6 +11,9 @@
 # Environment: DATASET (cifar10), SEEDS ("0 1 2"), TEACHER (resnet50), TEACHER_EPOCHS (15), EPOCHS (config
 # default), and the KD_* variables of run_in_env.sh. Then watch with:  squeue -u $USER ;  tail -f logs/*.out
 set -euo pipefail
+if [[ -n "${SLURM_JOB_ID:-}" ]]; then
+    echo "warning: you are inside SLURM job $SLURM_JOB_ID; submit from the login node (exit the interactive shell first)" >&2
+fi
 cd "$(dirname "$0")/../.."
 mkdir -p logs
 
