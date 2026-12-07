@@ -57,8 +57,8 @@ python -m kdlocal.train --config configs/local_kd_logits.yaml
 python scripts/collect_results.py --runs runs --out docs/results.md
 ```
 
-`scripts/run_baselines.sh` does all three steps (`DATASET=cifar100 SEEDS="0 1 2" bash scripts/run_baselines.sh`);
-`scripts/slurm/baselines.sbatch` is a job-array template for a SLURM cluster (placeholders to fill in).
+`scripts/run_baselines.sh` does all three steps on one machine. On the SLURM cluster, `bash scripts/slurm/submit_all.sh`
+submits the teacher and then the student runs as a job array (`scripts/slurm/job.sbatch` runs any single command).
 Any config value can be overridden on the command line: `seed=1 kd.logit.weight=0.5 student.arch=resnet`.
 
 ## Distillation signals

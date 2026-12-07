@@ -62,9 +62,15 @@ python scripts/collect_results.py --runs runs --out docs/results.md
 # ViT teacher for H1  ->  checkpoints/teacher_vit_b_16_cifar10.pt
 python scripts/train_teacher.py --arch vit_b_16 --source torchvision --weights DEFAULT --dataset cifar10 --epochs 10 --lr 0.01 --amp
 ```
-On a SLURM cluster: fill in the placeholders in `scripts/slurm/baselines.sbatch` (partition, account,
-environment), train the teacher once, then `sbatch scripts/slurm/baselines.sbatch`. The template has not been
-run on a real cluster.
+On the DFKI cluster (Pegasus), from the login node, with no Python needed there:
+```bash
+bash scripts/slurm/submit_all.sh                     # teacher, then 12 student runs once it succeeded
+DRY_RUN=1 bash scripts/slurm/submit_all.sh           # only print what would be submitted
+mkdir -p logs && sbatch --job-name=kd-l1 scripts/slurm/job.sbatch python -m kdlocal.train --config configs/local_kd_logits.yaml seed=1
+```
+Jobs run inside `ubuntu+20.04_v4.sqsh` with the project's `.venv` (`scripts/slurm/run_in_env.sh`;
+`KD_CONTAINER=none` runs directly on the node). Logs: `logs/<job-name>-<id>.out`. The login node's CPU cannot
+run this numpy build, so run tests and training only through SLURM.
 
 Before a long run, do a one-epoch dry run to see the time per step and catch path problems:
 `python -m kdlocal.train --config configs/local_kd_logits.yaml epochs=1 name=dryrun`.

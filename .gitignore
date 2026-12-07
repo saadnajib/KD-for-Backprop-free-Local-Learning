@@ -10,3 +10,4 @@ checkpoints/
 wandb/
 .ipynb_checkpoints/
 .pytest_cache/
+logs/

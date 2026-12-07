@@ -164,7 +164,9 @@ def test_missing_optional_keys(tmp_path):
 
 
 bash = shutil.which("bash")
-SCRIPTS = [ROOT / "scripts" / "run_baselines.sh", ROOT / "scripts" / "slurm" / "baselines.sbatch"]
+SLURM = ROOT / "scripts" / "slurm"
+SCRIPTS = [ROOT / "scripts" / "run_baselines.sh", SLURM / "baselines.sbatch", SLURM / "job.sbatch",
+           SLURM / "run_in_env.sh", SLURM / "submit_all.sh"]
 
 
 @pytest.mark.skipif(bash is None, reason="bash not available")
@@ -189,3 +191,30 @@ def test_sbatch_index_mapping_and_fail_fast(tmp_path):
     assert "config=local_kd_logits seed=4" in r.stdout and r.returncode == 3
     r = _sbatch(tmp_path, 4, SEEDS="0")
     assert r.returncode == 2 and "out of range" in r.stderr
+
+
+@pytest.mark.skipif(bash is None, reason="bash not available")
+def test_submit_all_dry_run_orders_teacher_before_students(tmp_path):
+    env = {**os.environ, "DRY_RUN": "1", "SEEDS": "0 1", "DATASET": "cifar100"}
+    r = subprocess.run([bash, str(SLURM / "submit_all.sh")], env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    cmds = [l for l in r.stderr.splitlines() if l.startswith("[dry-run]")]
+    if not (ROOT / "checkpoints" / "teacher_resnet50_cifar100.pt").exists():
+        assert len(cmds) == 2 and "train_teacher.py" in cmds[0] and "--dataset cifar100" in cmds[0]
+        assert "--dependency=afterok:" in cmds[1]
+    assert "--array=0-7" in cmds[-1] and "baselines.sbatch" in cmds[-1]
+
+
+@pytest.mark.skipif(bash is None, reason="bash not available")
+def test_run_in_env_without_container(tmp_path):
+    venv = tmp_path / "venv" / "bin"
+    venv.mkdir(parents=True)
+    (venv / "activate").write_text("export ACTIVATED=yes\n")
+    env = {**os.environ, "KD_CONTAINER": "none", "KD_REPO": str(tmp_path), "KD_VENV": str(tmp_path / "venv")}
+    r = subprocess.run([bash, str(SLURM / "run_in_env.sh"), "bash", "-c", 'echo "$ACTIVATED $PYTHONPATH $(pwd)" "a b"'],
+                       env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert f"yes src {tmp_path}" in r.stdout
+    r = subprocess.run([bash, str(SLURM / "run_in_env.sh"), "true"],
+                       env={**env, "KD_VENV": str(tmp_path / "missing")}, capture_output=True, text=True)
+    assert r.returncode == 2 and "no virtualenv" in r.stderr
