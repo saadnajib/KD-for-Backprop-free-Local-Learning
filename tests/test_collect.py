@@ -113,17 +113,17 @@ def test_markdown(runs, tmp_path):
     first = text.splitlines()[0]
     assert "generated" in first.lower() and "do not edit" in first.lower()
     # ordering: dataset, then mode order e2e < local < local_kd
-    assert text.index("## cifar10 / vgg") < text.index("## cifar100 / vgg") < text.index("## Incomplete runs")
+    assert text.index("## cifar10 / vgg K=3") < text.index("## cifar100 / vgg K=3") < text.index("## Incomplete runs")
     sec = text.split("## cifar10 / vgg", 1)[1].split("## cifar100", 1)[0]
     assert sec.index("| e2e_vgg |") < sec.index("| local_vgg |") < sec.index("| localkd_vgg |")
 
-    e2e = _row(text, "e2e_vgg", "cifar10 / vgg")
+    e2e = _row(text, "e2e_vgg", "cifar10 / vgg K=3")
     assert e2e[1:6] == ["e2e", DASH, "2", "91.00 ± 1.41", "+0.00"]
     assert e2e[6] == "71.00 / 81.00 / 91.00" and e2e[9] == "100" and e2e[10] == "1.23" and e2e[11] == "2"
-    kd = _row(text, "localkd_vgg", "cifar10 / vgg")
+    kd = _row(text, "localkd_vgg", "cifar10 / vgg K=3")
     assert kd[2] == "resnet50 (95.12)" and kd[4] == f"85.50 ± {DASH}" and kd[5] == "-5.50"
     assert kd[9] == DASH                                               # null peak_mem_mb
-    c100 = _row(text, "local_vgg", "cifar100 / vgg")
+    c100 = _row(text, "local_vgg", "cifar100 / vgg K=3")
     assert c100[2] == "resnet50" and c100[5] == DASH and c100[7] == DASH and c100[9] == DASH
 
     inc = _row(text, os.path.join("cifar10_vgg", "local_kd_crashed", "seed0"), "Incomplete runs")
@@ -159,7 +159,7 @@ def test_missing_optional_keys(tmp_path):
     (bad / "summary.json").write_text("{not json")
     assert cr.main(["--runs", str(tmp_path / "runs"), "--out", str(tmp_path / "o.md"),
                     "--csv", str(tmp_path / "o.csv")]) == 0
-    cells = _row((tmp_path / "o.md").read_text(), "bare", "cifar10 / vgg")
+    cells = _row((tmp_path / "o.md").read_text(), "bare", "cifar10 / vgg")      # no acc_blocks: no K
     assert cells[1:] == [DASH, DASH, "1", DASH, DASH, DASH, DASH, DASH, DASH, DASH, DASH]
 
 
@@ -218,3 +218,16 @@ def test_run_in_env_without_container(tmp_path):
     r = subprocess.run([bash, str(SLURM / "run_in_env.sh"), "true"],
                        env={**env, "KD_VENV": str(tmp_path / "missing")}, capture_output=True, text=True)
     assert r.returncode == 2 and "no virtualenv" in r.stderr
+
+
+def test_runs_with_different_depths_get_separate_references(tmp_path):
+    for name, mode, acc, k in (("e2e4", "e2e", 93.0, 4), ("loc4", "local", 92.0, 4),
+                               ("e2e8", "e2e", 94.0, 8), ("loc8", "local", 92.5, 8)):
+        d = tmp_path / "runs" / name / "seed0"
+        d.mkdir(parents=True)
+        (d / "summary.json").write_text(json.dumps({"name": name, "dataset": "cifar10", "student": "vgg",
+                                                    "mode": mode, "seed": 0, "acc": acc, "acc_blocks": [acc] * k}))
+    assert cr.main(["--runs", str(tmp_path / "runs"), "--out", str(tmp_path / "o.md")]) == 0
+    text = (tmp_path / "o.md").read_text()
+    assert _row(text, "loc4", "cifar10 / vgg K=4")[5] == "-1.00"
+    assert _row(text, "loc8", "cifar10 / vgg K=8")[5] == "-1.50"

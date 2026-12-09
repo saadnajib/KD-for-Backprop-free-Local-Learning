@@ -29,10 +29,33 @@ into their block. Compare block-wise numbers only *within* a training regime (B1
    teacher; the 224-px ResNet-50 teacher takes ~64 % of each KD step and most of that memory saving. Runs on A40 /
    RTX A6000 are 2–3× slower, so cross-GPU timings in `docs/results.md` must not be compared.
 
+## 8 blocks (runs of 8 Dec 2026)
+
+Student: 8 conv layers, one per local block (`widths: [64, 64, 128, 128, 256, 256, 512, 512]`), 7.57 M parameters.
+
+| Run | Final head | Gap to e2e (same teacher setting) | Block 0 | peak mem (MB) |
+|-----|-----------|------|---------|------|
+| e2e, labels | 94.41 ± 0.08 | — | 76.94* | 873 |
+| e2e + teacher | **95.12 ± 0.13** | — | 76.49* | 994 |
+| local, labels | 92.44 ± 0.09 | **−1.97** | 81.47 | 408 |
+| local + teacher | 94.09 ± 0.18 | **−1.03** | 83.77 | 987 |
+
+1. **With 8 blocks a local-learning gap appears:** −1.97 points without a teacher (it was −0.11 with 4 blocks).
+2. **The teacher halves it:** −1.03 with the teacher. KD helps local learning more than end-to-end learning here:
+   +1.65 (local) vs +0.71 (e2e). At 4 blocks the two gains were similar (+1.52 vs +1.36).
+   This is the first evidence for the project's core hypothesis.
+3. **Local learning cannot use the extra depth:** going from 4 to 8 layers gains +1.44 end-to-end, but −0.42 locally
+   (−0.29 with the teacher).
+4. Memory: local training without a teacher needs 53 % less peak memory than e2e (408 vs 873 MB); with the 224-px
+   teacher the two are equal (987 vs 994 MB). Peak memory does not depend on the GPU type; step times do.
+
+**Caveat — depth and number of blocks are confounded.** One conv per block means K = 8 is also a *deeper* network
+than K = 4. To separate "more blocks" from "more layers", split the same 8-layer network into 2, 4 and 8 blocks
+(needs a `layers_per_block` option in the VGG builder — not implemented yet).
+
 ## Consequences for the next experiments
 
-- **More blocks** (8, then 16): the only way to create a gap that KD could close (InfoPro: 7.4 % → 24.6 % error at
-  K = 16 without a teacher). The VGG student already supports it through `student.kwargs`.
+- **K = 16** with the same recipe, and **the same 8-layer network split into 2 / 4 / 8 blocks** (fixes the confound).
 - **Cheaper teacher signal**: cache teacher logits once per (image, augmentation) is not possible with random
   augmentation, so measure the trade-off with a smaller / lower-resolution teacher (ResNet-18, 128 px).
 - **Timing runs on one fixed partition** (e.g. `-p A100-40GB`) for every cost number in a report.
