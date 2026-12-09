@@ -51,11 +51,11 @@ Student: 8 conv layers, one per local block (`widths: [64, 64, 128, 128, 256, 25
 
 **Caveat — depth and number of blocks are confounded.** One conv per block means K = 8 is also a *deeper* network
 than K = 4. To separate "more blocks" from "more layers", split the same 8-layer network into 2, 4 and 8 blocks
-(needs a `layers_per_block` option in the VGG builder — not implemented yet).
+(`student.kwargs.layers_per_block`, submitted with `scripts/slurm/submit_depth_sweep.sh`).
 
 ## Consequences for the next experiments
 
-- **K = 16** with the same recipe, and **the same 8-layer network split into 2 / 4 / 8 blocks** (fixes the confound).
+- **The same 8-layer network split into 2 / 4 / 8 blocks**, and **16 layers / 16 blocks**: `bash scripts/slurm/submit_depth_sweep.sh` (36 jobs; the 8/8 case reuses the k8_* runs). Tables are labelled `vgg L=<layers> K=<blocks>`.
 - **Cheaper teacher signal**: cache teacher logits once per (image, augmentation) is not possible with random
   augmentation, so measure the trade-off with a smaller / lower-resolution teacher (ResNet-18, 128 px).
 - **Timing runs on one fixed partition** (e.g. `-p A100-40GB`) for every cost number in a report.

@@ -125,19 +125,25 @@ def count_params(student: LocalStudent) -> Dict[str, int]:
 # --------------------------------------------------------------------------- #
 # Architectures
 # --------------------------------------------------------------------------- #
-def vgg_blocks(widths=(128, 256, 256, 512), pool_after=(False, True, True, True)):
-    """VGG-like stack: one 3x3 conv (+ optional maxpool) per local block.
+def vgg_blocks(widths=(128, 256, 256, 512), pool_after=(False, True, True, True), layers_per_block=1):
+    """VGG-like stack of 3x3 conv layers (+ optional maxpool after a layer), grouped into local blocks.
 
-    Default gives a 4-block net with block outputs at 32, 16, 8, 4 spatial resolution.
+    `widths` / `pool_after` describe the layers; `layers_per_block` consecutive layers form one
+    gradient-isolated block. The same network can therefore be split into different numbers of
+    blocks (8 layers: layers_per_block 1 / 2 / 4 -> 8 / 4 / 2 blocks), which separates the effect
+    of the number of blocks from the effect of depth. Default: 4 layers, one per block, with block
+    outputs at 32, 16, 8, 4 spatial resolution.
     """
-    bodies, cin = [], 3
+    if len(widths) != len(pool_after):
+        raise ValueError("widths and pool_after must have the same length")
+    if layers_per_block < 1 or len(widths) % layers_per_block:
+        raise ValueError(f"layers_per_block={layers_per_block} must divide the {len(widths)} layers")
+    layers, cin = [], 3
     for w, p in zip(widths, pool_after):
-        layers = [conv_bn_relu(cin, w)]
-        if p:
-            layers.append(nn.MaxPool2d(2))
-        bodies.append((nn.Sequential(*layers), w))
+        layers.append(nn.Sequential(conv_bn_relu(cin, w), *([nn.MaxPool2d(2)] if p else [])))
         cin = w
-    return bodies
+    n = layers_per_block
+    return [(nn.Sequential(*layers[i:i + n]), widths[i + n - 1]) for i in range(0, len(layers), n)]
 
 
 class BasicResBlock(nn.Module):

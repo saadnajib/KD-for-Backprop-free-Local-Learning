@@ -114,3 +114,21 @@ def test_build_student_custom_and_unknown():
     assert tuple(s.eval()(x).shape) == (2, 100)
     with pytest.raises((KeyError, ValueError)):
         build_student("transformer", 10)
+
+
+def test_same_vgg_network_split_into_different_numbers_of_blocks():
+    from kdlocal.models.student import count_params
+    widths = [16, 16, 32, 32, 64, 64, 64, 64]
+    pools = [False, False, True, False, True, False, True, False]
+    x = torch.randn(2, 3, 32, 32)
+    bodies = {}
+    for lpb, k in ((1, 8), (2, 4), (4, 2)):
+        s = build_student("vgg", 10, 16, widths=widths, pool_after=pools, layers_per_block=lpb)
+        assert len(s.blocks) == k
+        feats = s.forward_features(x)
+        assert feats[-1].shape == (2, 64, 4, 4)
+        bodies[k] = sum(p.numel() for b in s.blocks for p in b.body.parameters())
+        assert count_params(s)["inference"] > bodies[k]
+    assert bodies[8] == bodies[4] == bodies[2]          # identical network, only the split differs
+    with pytest.raises(ValueError):
+        build_student("vgg", 10, 16, widths=widths, pool_after=pools, layers_per_block=3)

@@ -95,10 +95,14 @@ def _mode_rank(mode):
 
 
 def _student_label(s):
-    """Student architecture plus number of local blocks, e.g. 'vgg K=8', so that runs with
-    different depths get separate sections and their own end-to-end reference."""
+    """Student architecture, number of layers (if set in the config) and number of local blocks,
+    e.g. 'vgg L=8 K=4', so that every network/split gets its own section and end-to-end reference."""
+    label = str(s["student"])
+    kwargs = ((s.get("config") or {}).get("student") or {}).get("kwargs") or {}
+    if isinstance(kwargs, dict) and isinstance(kwargs.get("widths"), list):
+        label += f" L={len(kwargs['widths'])}"          # number of layers, when not the default
     blocks = s.get("acc_blocks")
-    return f"{s['student']} K={len(blocks)}" if isinstance(blocks, list) and blocks else str(s["student"])
+    return f"{label} K={len(blocks)}" if isinstance(blocks, list) and blocks else label
 
 
 def build_groups(summaries, reference=None):

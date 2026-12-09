@@ -231,3 +231,17 @@ def test_runs_with_different_depths_get_separate_references(tmp_path):
     text = (tmp_path / "o.md").read_text()
     assert _row(text, "loc4", "cifar10 / vgg K=4")[5] == "-1.00"
     assert _row(text, "loc8", "cifar10 / vgg K=8")[5] == "-1.50"
+
+
+def test_same_depth_different_split_and_different_depth_same_split_are_separated(tmp_path):
+    rows = (("a", "e2e", 93.0, 4, None), ("b", "e2e", 94.0, 4, 8), ("c", "local", 92.0, 4, 8))
+    for name, mode, acc, k, layers in rows:
+        d = tmp_path / "runs" / name / "seed0"
+        d.mkdir(parents=True)
+        cfg = {"student": {"kwargs": {"widths": [8] * layers}}} if layers else {"student": {}}
+        (d / "summary.json").write_text(json.dumps({"name": name, "dataset": "cifar10", "student": "vgg", "mode": mode,
+                                                    "seed": 0, "acc": acc, "acc_blocks": [acc] * k, "config": cfg}))
+    assert cr.main(["--runs", str(tmp_path / "runs"), "--out", str(tmp_path / "o.md")]) == 0
+    text = (tmp_path / "o.md").read_text()
+    assert "## cifar10 / vgg K=4" in text and "## cifar10 / vgg L=8 K=4" in text
+    assert _row(text, "c", "cifar10 / vgg L=8 K=4")[5] == "-2.00"
