@@ -53,6 +53,29 @@ Student: 8 conv layers, one per local block (`widths: [64, 64, 128, 128, 256, 25
 than K = 4. To separate "more blocks" from "more layers", split the same 8-layer network into 2, 4 and 8 blocks
 (`student.kwargs.layers_per_block`, submitted with `scripts/slurm/submit_depth_sweep.sh`).
 
+## Number of blocks at fixed depth (depth sweep, Dec 2026)
+
+Same 8-layer VGG split into 2 / 4 / 8 blocks (`layers_per_block` 4 / 2 / 1), plus a 16-layer VGG in 16 blocks.
+3 seeds each; gaps are to the backprop run with the same teacher setting.
+
+| Network / blocks | e2e | e2e + teacher | local | local + teacher | gap, no teacher | gap, with teacher | teacher recovers |
+|---|---|---|---|---|---|---|---|
+| 8 layers / 2 | 94.39 | 95.05 | 93.91 | 95.00 | −0.48 | −0.05 | 90 % |
+| 8 layers / 4 | 94.24 | 95.04 | 93.41 | 94.68 | −0.83 | −0.36 | 57 % |
+| 8 layers / 8 | 94.41 | 95.12 | 92.44 | 94.09 | −1.97 | −1.03 | 48 % |
+| 16 layers / 16 | 94.53 | 94.93 | 90.86 | 93.04 | −3.67 | −1.89 | 49 % |
+
+1. **The confound is resolved:** end-to-end accuracy stays at 94.2–94.4 for every split of the same 8-layer network,
+   while local accuracy falls as the number of blocks grows (93.91 → 93.41 → 92.44). The gap is caused by splitting,
+   not by depth.
+2. **The teacher's benefit grows with the number of blocks:** +1.09 / +1.27 / +1.65 / +2.18 points for local training,
+   versus +0.4–0.8 for backprop. It recovers about half of the gap from 4 blocks on, almost all of it at 2 blocks.
+3. **Local + teacher beats plain backprop up to 4 blocks** (+0.61 at 2, +0.44 at 4) and falls behind from 8 blocks.
+4. **Locally trained deep networks stop improving with depth:** with 16 blocks and no teacher, accuracy plateaus at
+   ~90.8 % from block 7 on — blocks 8–16 add nothing (the short-sightedness described by InfoPro). With the teacher the
+   later blocks keep improving slowly (92.5 → 93.0).
+5. Memory, 16 blocks: local 520 MB vs e2e 1474 MB (−65 %) without a teacher; 1171 vs 1564 MB with it.
+
 ## Consequences for the next experiments
 
 - **The same 8-layer network split into 2 / 4 / 8 blocks**, and **16 layers / 16 blocks**: `bash scripts/slurm/submit_depth_sweep.sh` (36 jobs; the 8/8 case reuses the k8_* runs). Tables are labelled `vgg L=<layers> K=<blocks>`.
