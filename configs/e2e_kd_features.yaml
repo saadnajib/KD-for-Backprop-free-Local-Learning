@@ -1,0 +1,8 @@
+# Feature-based KD, end-to-end: FitNets hints (teacher stage features -> 1x1 regressor -> MSE) at every block,
+# labels on the final head, NO logit KD. Romero et al. 2015. `scale: var` = MSE / teacher-feature variance.
+base: base.yaml
+mode: e2e_kd
+teacher: {checkpoint: checkpoints/teacher_resnet50_cifar10.pt}
+kd:
+  hint: {weight: 10.0, scale: var}
+  feature_map: {0: 0, 1: 1, 2: 2, 3: 3}

@@ -28,6 +28,23 @@ What each comparison tells you:
   stop-gradient differs).
 - **R1 vs L2 vs L1**: the rival's mechanism (mimicry only) against auxiliary classifiers with hints or logits.
 
+### The KD-signal grid (agreed in meeting 2) — ResNet-18 student, ResNet-50 teacher, CIFAR-10 and CIFAR-100
+
+| Signal | backprop (e2e) | local learning |
+|--------|----------------|----------------|
+| none | `e2e_baseline` | `local_baseline` |
+| logits (KL, Hinton) | `e2e_kd_logits` | `local_kd_logits` |
+| features (FitNets hints, no logit KD) | `e2e_kd_features` | `local_kd_features` |
+| logits + features | `e2e_kd_hints` | `local_kd_hints` |
+| OFA (teacher logits at every exit) | `e2e_kd_ofa` | `local_kd_ofa` |
+| attention (activation-based, LAKD's type) + logits | `e2e_kd_attention` | `local_kd_attention` |
+| LAKD-style (feature mimicry, labels at last block only) | — | `local_kd_lakd_sdm` |
+
+```bash
+KD_CONTAINER=none DATASET=cifar10  SEEDS="0" bash scripts/slurm/submit_grid.sh
+KD_CONTAINER=none DATASET=cifar100 SEEDS="0" bash scripts/slurm/submit_grid.sh   # trains the CIFAR-100 teacher first
+```
+
 ## 2. Protocol (defaults in `configs/base.yaml`)
 
 - Data: CIFAR-10, standard augmentation (4-pixel pad + random crop, horizontal flip). `data.name=cifar100` for CIFAR-100.

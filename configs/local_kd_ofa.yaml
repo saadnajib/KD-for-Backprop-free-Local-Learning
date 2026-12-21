@@ -1,0 +1,7 @@
+# One-for-All KD under gradient isolation: the OFA loss on every block's own classifier, no gradient between
+# blocks (same as e2e_kd_ofa except the stop-gradient). Hao et al. 2023; ResNet-50 teacher (homogeneous).
+base: base.yaml
+mode: local_kd
+teacher: {checkpoint: checkpoints/teacher_resnet50_cifar10.pt}
+kd:
+  logit: {weight: 0.5, loss: ofa, temperature: 1.0, ofa_gamma: 1.0, ofa_variant: code, blocks: all}

@@ -1,0 +1,9 @@
+# Feature-based KD, local: every block = own label loss (aux classifier) + FitNets hint to the teacher's
+# matching stage; NO logit KD. Romero et al. 2015. Differs from LAKD-style (local_kd_lakd_sdm) by keeping
+# the auxiliary classifiers' label loss on every block.
+base: base.yaml
+mode: local_kd
+teacher: {checkpoint: checkpoints/teacher_resnet50_cifar10.pt}
+kd:
+  hint: {weight: 10.0, scale: var}
+  feature_map: {0: 0, 1: 1, 2: 2, 3: 3}
