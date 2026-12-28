@@ -135,3 +135,25 @@ Two things these checks changed:
   from scratch): not implemented yet. Its reported numbers are in `docs/related_work.md`.
 - **Untested here.** CUDA paths (mixed precision, memory statistics), the ViT teacher end to end, timm teachers,
   CIFAR-100 and the SLURM template were not run on this machine.
+
+## Memory: per block, teacher separate
+
+`peak_mem_mb` in the results table is the peak of the whole training step on one GPU: student weights, optimizer
+state, activations, monitoring probes and (KD runs) the teacher. For local learning the relevant figure is the block
+that needs the most memory (supervisor feedback, Dec 2026). `scripts/profile_memory.py` reports that, and the teacher
+in separate columns:
+
+```bash
+sbatch --time=00:20:00 --job-name=kd-mem scripts/slurm/job.sbatch python scripts/profile_memory.py
+```
+
+Without a GPU it counts only the activations saved for the backward pass (ResNet-18, batch 128, in MB):
+
+| run | student | per block | teacher features kept |
+|---|---|---|---|
+| e2e_baseline | 583 | - | 0 |
+| local_baseline | 386 | 386 / 208 / 105 / 53 | 0 |
+| e2e_kd_features | 1543 | - | 735 |
+| local_kd_features | 898 | 898 / 464 / 233 / 117 | 735 |
+
+Block 1 dominates because it runs at full 32x32 resolution. These are not GPU peaks; use the job above for those.
