@@ -116,6 +116,23 @@ def validate_config(cfg: dict, n_blocks: int, num_classes: int = 10) -> Plan:
     return Plan(loss_fn, heads, probes, e2e, kd, schedule == "sequential" and not e2e)
 
 
+def _student_sizes(student, feature_map: dict, feats, image_size: int) -> list:
+    """Spatial size each teacher feature is compared at; None if student blocks of different sizes share it."""
+    was_training = student.training
+    student.eval()                             # no BatchNorm statistics update from the dummy batch
+    with torch.no_grad():
+        dev = next(student.parameters()).device
+        maps = student.forward_features(torch.zeros(2, 3, image_size, image_size, device=dev))
+    student.train(was_training)
+    sizes = [None] * len(feats)
+    for j, f in enumerate(feats):
+        used = {tuple(min(a, b) for a, b in zip(maps[k].shape[-2:], f.shape[-2:]))
+                for k, i in feature_map.items() if i == j}
+        if len(used) == 1:
+            sizes[j] = used.pop()
+    return sizes
+
+
 def setup_teacher(cfg: dict, loss_fn: LocalKDLoss, student, num_classes: int, data_name: str,
                   image_size: int, device):
     """Build the frozen teacher and attach the hint projectors it requires to the student."""
@@ -124,10 +141,13 @@ def setup_teacher(cfg: dict, loss_fn: LocalKDLoss, student, num_classes: int, da
         t_cfg["feature_layers"] = []          # logit-only KD: do not keep feature maps alive
     teacher = build_teacher(t_cfg, num_classes, data_name).to(device)
     loss_fn.validate_teacher(len(teacher.feature_layers))
-    if loss_fn.needs_projector:
+    if teacher.feature_layers:
         _, feats = teacher(torch.zeros(2, 3, image_size, image_size, device=device))
-        for k, j in loss_fn.feature_map.items():
-            student.blocks[k].attach_hint_projector(feats[j].shape[1])
+        if loss_fn.needs_projector:
+            for k, j in loss_fn.feature_map.items():
+                student.blocks[k].attach_hint_projector(feats[j].shape[1])
+        if not loss_fn.sp_weight:             # similarity-preserving KD uses the full-size map
+            teacher.limit_sizes(_student_sizes(student, loss_fn.feature_map, feats, image_size))
     return teacher
 
 

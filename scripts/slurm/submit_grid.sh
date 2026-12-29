@@ -7,6 +7,7 @@
 #
 #   KD_CONTAINER=none DATASET=cifar10  SEEDS="0" bash scripts/slurm/submit_grid.sh
 #   KD_CONTAINER=none DATASET=cifar100 SEEDS="0" bash scripts/slurm/submit_grid.sh
+#   EPOCHS=200 ...                                                    # results in runs_ep200/
 #   DRY_RUN=1 ...                                                     # print only
 # Table: python3 scripts/collect_results.py --runs runs   (sections "cifar10 / resnet K=4" etc.)
 set -euo pipefail
@@ -16,6 +17,8 @@ DATASET="${DATASET:-cifar10}"
 SEEDS="${SEEDS:-0}"
 STUDENT="${STUDENT:-resnet}"
 EPOCHS="${EPOCHS:-100}"
+# other epoch counts go to their own directory, so they never mix with (or get refused because of) the 100-epoch runs
+if [[ "$EPOCHS" == 100 ]]; then OUT_DIR="${OUT_DIR:-runs}"; else OUT_DIR="${OUT_DIR:-runs_ep$EPOCHS}"; fi
 CKPT="checkpoints/teacher_resnet50_${DATASET}.pt"
 CONFIGS=(
     e2e_baseline        local_baseline
@@ -50,8 +53,8 @@ for cfg in "${CONFIGS[@]}"; do
         [[ "$cfg" == *_kd_* ]] && need=(${dep[@]+"${dep[@]}"})
         submit ${need[@]+"${need[@]}"} --time=08:00:00 --job-name="kd-grid-$DATASET" scripts/slurm/job.sbatch \
             python -m kdlocal.train --config "configs/$cfg.yaml" "seed=$s" "data.name=$DATASET" \
-            "student.arch=$STUDENT" "epochs=$EPOCHS" "teacher.checkpoint=$CKPT" >/dev/null
+            "student.arch=$STUDENT" "epochs=$EPOCHS" "out_dir=$OUT_DIR" "teacher.checkpoint=$CKPT" >/dev/null
         n=$((n + 1))
     done
 done
-echo "[students] $n jobs for $DATASET (${#CONFIGS[@]} configs x seeds: $SEEDS)$([[ -n "${DRY_RUN:-}" ]] && echo ' - dry run, nothing submitted')"
+echo "[students] $n jobs for $DATASET (${#CONFIGS[@]} configs x seeds: $SEEDS), $EPOCHS epochs -> $OUT_DIR/$([[ -n "${DRY_RUN:-}" ]] && echo ' - dry run, nothing submitted')"

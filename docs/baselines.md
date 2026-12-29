@@ -153,7 +153,16 @@ Without a GPU it counts only the activations saved for the backward pass (ResNet
 |---|---|---|---|
 | e2e_baseline | 583 | - | 0 |
 | local_baseline | 386 | 386 / 208 / 105 / 53 | 0 |
-| e2e_kd_features | 1543 | - | 735 |
-| local_kd_features | 898 | 898 / 464 / 233 / 117 | 735 |
+| e2e_kd_features | 1063 | - | 240 |
+| local_kd_features | 642 | 642 / 336 / 169 / 85 | 240 |
 
 Block 1 dominates because it runs at full 32x32 resolution. These are not GPU peaks; use the job above for those.
+
+Teacher maps are pooled to the student's size as soon as they are computed (`Teacher.limit_sizes`). Losses and
+gradients are identical; before this change local_kd_features needed 898 + 735 MB instead of 642 + 240 MB. Runs
+logged before 29 Dec 2026 used the old, larger version, so do not compare their `peak_mem_mb` with later runs.
+
+## Longer training
+
+`EPOCHS=200 DATASET=cifar10 bash scripts/slurm/submit_grid.sh` writes to `runs_ep200/`; build its table with
+`python3 scripts/collect_results.py --runs runs_ep200`.

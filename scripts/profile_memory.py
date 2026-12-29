@@ -67,7 +67,8 @@ class SegmentMeter:
             self.open = False
 
     def pack(self, t):
-        """saved_tensors hook (CPU): count each storage once; weights and the step's input are not activations."""
+        """saved_tensors hook (CPU): count each storage once; weights, teacher maps and the step's input are
+        not activations of the student."""
         ptr = t.untyped_storage().data_ptr()
         if self.open and ptr not in self.skip and ptr != self.inp_ptr:
             self.saved[ptr] = t.untyped_storage().nbytes()
@@ -114,7 +115,7 @@ def profile(cfg, device, batch_size=128, num_classes=10):
         out["t_feats"] = sum(nbytes(f) for f in t_feats) / MB
         out["t_weights"] = sum(nbytes(t) for t in teacher.state_dict().values()) / MB
 
-    meter = SegmentMeter(device, student.parameters())
+    meter = SegmentMeter(device, [*student.parameters(), *(t_feats or [])])      # t_feats have their own column
     handles = []
     if plan.e2e:
         meter.start(x)

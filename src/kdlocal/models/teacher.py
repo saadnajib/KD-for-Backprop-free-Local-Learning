@@ -137,6 +137,7 @@ class Teacher(nn.Module):
             p.requires_grad_(False)
         self.feature_layers, self.meta, self.amp = list(feature_layers), dict(meta or {}), amp
         self._feats = {}
+        self.pool_to = {}      # layer name -> (H, W): keep only a map pooled to this size (see limit_sizes)
         modules = dict(self.model.named_modules())
         for name in self.feature_layers:
             if name not in modules:
@@ -145,8 +146,18 @@ class Teacher(nn.Module):
 
     def _hook(self, name):
         def fn(_m, _inp, out):
-            self._feats[name] = out
+            f = self._to_map(out).float()
+            if name in self.pool_to:
+                f = F.adaptive_avg_pool2d(f, self.pool_to[name])
+            self._feats[name] = f
         return fn
+
+    def limit_sizes(self, sizes):
+        """Pool feature j to sizes[j] = (H, W) as soon as it is computed, never upwards (None = leave as is).
+
+        hint_loss and attention_transfer pool the teacher map to the student's size anyway, so the loss is the
+        same; the full-size maps (56x56 at 224 px input) are just not kept alive during the student step."""
+        self.pool_to = {n: tuple(s) for n, s in zip(self.feature_layers, sizes) if s is not None}
 
     def train(self, mode=True):  # the teacher always stays in eval mode
         return super().train(False)
@@ -169,7 +180,7 @@ class Teacher(nn.Module):
         with torch.no_grad(), torch.autocast(device_type=x.device.type,
                                              enabled=self.amp and x.device.type == "cuda"):
             logits = self.model(self.adapter(x))
-            feats = [self._to_map(self._feats[n]).float() for n in self.feature_layers]
+            feats = [self._feats[n] for n in self.feature_layers]
         self._feats.clear()
         return logits.float(), feats
 
